@@ -293,6 +293,7 @@ try {
 		const client = declaration.factory((name) => {
 			if (name === "react") return react;
 			if (name === "react/jsx-runtime") return jsxRuntime;
+			if (name === "react-dom") return { createPortal: null };
 			if (name === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
 			throw new Error(`unexpected require: ${name}`);
 		});

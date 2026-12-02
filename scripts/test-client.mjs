@@ -54,9 +54,14 @@ const primitives = new Proxy({}, {
 		: iconComponent(String(name))
 });
 
+// Server rendering has no document: the bundle falls back to inline overlays.
+// `createPortal` is never called in that path, so the stub only has to exist.
+const reactDomStub = { createPortal: null };
+
 const mockRequire = (name) => {
 	if (name === "react") return react;
 	if (name === "react/jsx-runtime") return jsxRuntime;
+	if (name === "react-dom") return reactDomStub;
 	if (name === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
 	throw new Error(`unexpected require: ${name}`);
 };
@@ -238,6 +243,7 @@ await test("real DSH client module loader materializes the bundle", async () => 
 		staticModules: {
 			react,
 			"react/jsx-runtime": jsxRuntime,
+			"react-dom": reactDomStub,
 			"@deepseek-ai/dsh-client-ui-primitives": primitives
 		},
 		modules: [{ id: "dsh-usage-dock", url: "/plugins/dsh-usage-dock/client.js?rev=test", rev: "test", inject: ["@deepseek-ai/dsh-client-locale"] }],

@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { JSDOM } from "jsdom";
 import react from "react";
 import * as jsxRuntime from "react/jsx-runtime";
+import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 import { Simulate, act } from "react-dom/test-utils";
 
@@ -143,6 +144,7 @@ const primitives = new Proxy({}, {
 const mockRequire = (name) => {
 	if (name === "react") return react;
 	if (name === "react/jsx-runtime") return jsxRuntime;
+	if (name === "react-dom") return { createPortal };
 	if (name === "@deepseek-ai/dsh-client-ui-primitives") return primitives;
 	throw new Error(`unexpected require: ${name}`);
 };
@@ -207,13 +209,13 @@ await test("dock renders today's spend card with the billing band", async () => 
 	const costValue = q(".u_costValue");
 	costValue.dispatchEvent(new dom.window.MouseEvent("mouseover", { bubbles: true }));
 	await sleep(30);
-	const costTip = q("[data-dsh-usage-dock] .u_heatTip");
-	assert.ok(costTip !== null, "hover card appears");
+	const costTip = q("[data-dsh-usage-overlay] .u_heatTip");
+	assert.ok(costTip !== null, "hover card appears in the body-level overlay layer");
 	assert.ok(costTip.textContent.includes("¥3.0000"), "hover card keeps the exact amount");
 	assert.ok(costTip.textContent.includes("峰 ¥2.00") && costTip.textContent.includes("谷 ¥1.00"), "hover card carries both shares");
 	costValue.dispatchEvent(new dom.window.MouseEvent("mouseout", { bubbles: true, relatedTarget: document.body }));
 	await sleep(30);
-	assert.equal(q("[data-dsh-usage-dock] .u_heatTip"), null, "hover card hides on leave");
+	assert.equal(q("[data-dsh-usage-overlay] .u_heatTip"), null, "hover card hides on leave");
 	assert.equal(qa(".u_bandEdge").length, 4, "four clock labels under the band");
 	assert.deepEqual(qa(".u_bandEdge").map((el) => el.textContent), ["9时", "12时", "14时", "18时"], "boundary times in order");
 	assert.ok(q(".u_bandZone") !== null, "billing band rendered");
@@ -806,6 +808,12 @@ await test("the balance row opens the panel from the keyboard", async () => {
 	await sleep(150);
 	assert.ok(q("[data-dsh-usage-panel]") !== null, "Enter opens the panel");
 	assert.equal(q(".u_panel").getAttribute("role"), "dialog", "the panel carries dialog semantics");
+	// The panel must live in the body-level layer: inside the sidebar it inherits
+	// whatever containing block the host (or another plugin) puts above the slot,
+	// which is what made it spill out of the window.
+	assert.equal(q("[data-dsh-usage-dock] .u_panel"), null, "the panel is not nested in the dock");
+	assert.ok(q("[data-dsh-usage-overlay] > .u_panel") !== null, "the panel sits directly in the overlay layer");
+	assert.equal(q("[data-dsh-usage-overlay]").parentElement, document.body, "the overlay layer is a body child");
 	assert.equal(q(".u_balanceLine").getAttribute("aria-expanded"), "true");
 });
 
