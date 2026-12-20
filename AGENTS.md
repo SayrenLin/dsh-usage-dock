@@ -51,8 +51,12 @@ node scripts/github-research.mjs          # GitHub 星数调研（走代理，�
 - `/api/usage/usage` 只回最近 `USAGE_WINDOW_DAYS`（63 天）的逐日明细，`total` 仍是全量；响应里不再有 `models` / `hours` 数组（面板不画模型/小时维度），加维度前先确认前端真的要用。
 - 宿主侧依赖只写 `peerDependencies`（`@deepseek-ai/cordis` + 实际注入的 `@deepseek-ai/dsh-*`）；市场卡片的「符合宿主要求」只按这个声明展示，只写 `engines.dsh` 会显示「宿主依赖未知」。新增注入的服务要同步补 peer。
 - 发版：`package.json` 版本与 git tag 必须一致（裸版本号 + annotated tag）；市场按 tag 读取仓库里的 `package.json` 校验版本，`npm pack` 产物需重命名为 `dsh-usage-dock.tgz` 再挂到该 tag 的 release，与 catalog 的 floating asset 名保持一致。
-- 峰谷计价口径集中在 `lib/usage.js`：`PEAK_HOLIDAYS` 是唯一节假日表，`holidayCoverageAt` 负责报告表覆盖不到的年份，跨年补表时同步更新它。
+- 峰谷计价口径集中在 `lib/usage.js`：`PEAK_HOLIDAYS` 是唯一节假日表，`holidayCoverageAt` 负责报告表覆盖不到的年份，跨年补表时同步更新它。当前表覆盖 2026（国办发明电〔2025〕7号）与 2027（国办发明电〔2026〕10号，2026-11-05 发布）；调休补班周末不必列入（周末分支本就空闲）。
 - 浮层（花费卡 / 热力格 / 会话行 / `title` 接管卡 + 详情面板）必须经 `portal()` 挂到 `document.body` 的 `data-dsh-usage-overlay` 层，坐标一律视口坐标并夹进视口。禁止把 `position: fixed` 浮层留在侧栏子树里：宿主或壁纸/视差插件只要在祖先上引入包含块（`contain` / `container-type` / `transform` / `backdrop-filter`），浮层就改锚到该祖先，撑出可滚动溢出 → 整页位移 → 指针离开触发点 → 收起回弹 → 再触发，形成抖动环。面板位置由 dock 的 `getBoundingClientRect()` 计算：右侧优先，放不下翻左侧；浮层宿主 `pointer-events: none`，只有面板恢复 `auto`。
+- 层叠口径（宿主实测）：侧栏账户菜单的官方通知卡 `.notifications` 是 `z-index: 1`，所以持久 dock / rail 按钮 / rail 遮罩固定用 `z-index: 0`；body 浮层宿主用 `z-index: 90`，低于 DSH 自带 tooltip / menu / hovercard（100）、modal（1000）、toast（1100），仍高于侧栏抽屉（71）。禁止再把宿主调回 900、dock 调回 30，否则官方 1214 模型更新公告会被 dock 盖住。
+- 浮层底色禁止用 `--dsw-alias-bg-base`：wallpaper engine 在 `body[data-we-wallpaper]` 上把它设为 `transparent !important`，插件面板会透出壁纸、灰雾、文字对比度下降（暗色/玻璃下尤其明显）。面板、dock、rail 按钮、hover tip 用 `var(--dsw-alias-bg-layer-1, var(--dsw-alias-bg-base))`，内嵌控件/错误原文用 `layer-2` 兜底；玻璃插件的可读性下限正是接管 layer 令牌。
+- 峰谷带：`payload.peakDay` 是「今天是否适用工作日峰谷窗口」的唯一口径（服务端用同一张 `PEAK_HOLIDAYS` 计算）；客户端 `weekday` 只在首帧/旧服务端兜底。跨午夜时今天的 key 必须进 `stats` / `heatData` 的依赖，不能只依赖 `usage` 引用（304 时引用不变）。
+- `title` 接管监听必须同时绑在 `uiRootRef` 和 body 浮层宿主上：详情面板/悬浮卡在 portal 里，事件不会冒泡回侧栏子树。
 - 供应商 id 口径：DeepSeek 官方路由在 0.2.2 起是 `deepseek-account`（账户登录，`mode: "account"`、`account.scheme` 为 null），0.2.1 及更早是 `deepseek-official`。两者都必须在 `balanceSchemeOf` 里映射到 `deepseek`，否则 `pricingFor` 的「只给官方路由套人民币价目表」守卫会跳过它（`costMeta.unpriced` 出现该 model key，整天花费一律 `null`），账户余额也会被客户端当成「无公开余额接口」。宿主新增或改名路由时，同步改映射 + 补 test-balance 与 test-e2e 断言。
 
 ## 深入文档

@@ -15,6 +15,7 @@ import {
 	renderUsage,
 	totalTokens,
 	isPeakAt,
+	isPeakDayAt,
 	bucketsCost,
 	holidayCoverageAt,
 	OFF_PEAK_MULTIPLIER,
@@ -249,15 +250,25 @@ await test("statutory holidays are off-peak even on a weekday", () => {
 	// 调休 make-up weekends stay off-peak: the weekend branch wins.
 	assert.equal(isPeakAt(Date.parse("2026-02-14T02:00:00Z")), false, "make-up Saturday is off-peak");
 	assert.equal(isPeakAt(Date.parse("2026-10-10T02:00:00Z")), false, "make-up Saturday in October is off-peak");
-	assert.equal(PEAK_HOLIDAYS.size, 33, "the 2026 table covers every statutory day");
+	// 2027 (国办发明电〔2026〕10号): Spring Festival weekday holiday is off-peak,
+	// and the first working Monday afterwards is peak again.
+	assert.equal(isPeakAt(Date.parse("2027-02-08T02:00:00Z")), false, "2027 Spring Festival Monday is off-peak");
+	assert.equal(isPeakAt(Date.parse("2027-02-15T02:00:00Z")), true, "the Monday after 2027 Spring Festival is peak");
+	assert.equal(isPeakAt(Date.parse("2027-10-04T02:00:00Z")), false, "2027 National Day Monday is off-peak");
+	assert.equal(isPeakDayAt(Date.parse("2027-02-08T02:00:00Z")), false, "the whole holiday day has no peak windows");
+	assert.equal(isPeakDayAt(Date.parse("2027-02-15T02:00:00Z")), true, "a normal Monday applies the peak windows");
+	assert.equal(isPeakDayAt(Date.parse("2026-11-14T02:00:00Z")), false, "a weekend day has no peak windows");
+	assert.equal(PEAK_HOLIDAYS.size, 62, "the table covers every statutory day of 2026 and 2027");
 });
 
 await test("the holiday table reports the years it cannot price", () => {
 	// 2026-11-09 10:00 Beijing is inside the covered year.
 	assert.deepEqual(holidayCoverageAt(Date.parse("2026-11-09T02:00:00Z")), { covered: true, year: 2026 });
-	// 2027-01-04 10:00 Beijing is a Monday in a year with no dates: peak it is,
+	// 2027 is covered by 国办发明电〔2026〕10号 now.
+	assert.deepEqual(holidayCoverageAt(Date.parse("2027-01-04T02:00:00Z")), { covered: true, year: 2027 });
+	// 2028-01-04 10:00 Beijing is a Tuesday in a year with no dates: peak it is,
 	// but the payload must say the answer is unsupported rather than implied.
-	assert.deepEqual(holidayCoverageAt(Date.parse("2027-01-04T02:00:00Z")), { covered: false, year: 2027 });
+	assert.deepEqual(holidayCoverageAt(Date.parse("2028-01-04T02:00:00Z")), { covered: false, year: 2028 });
 	// A caller-supplied table is judged on its own dates.
 	assert.equal(holidayCoverageAt(Date.parse("2025-03-03T02:00:00Z"), new Set(["2025-03-03"])).covered, true);
 	assert.equal(holidayCoverageAt(Date.parse("2025-03-03T02:00:00Z"), new Set()).covered, false);
@@ -302,6 +313,10 @@ await test("spend splits peak at full price and off-peak at half", () => {
 	assert.equal(renderUsage(state.days, Date.now(), { pricing }).peak, null, "no verdict unless asked");
 	assert.equal(renderUsage(state.days, Date.now(), { pricing, peakNow: true }).peak, "yellow");
 	assert.equal(renderUsage(state.days, Date.now(), { pricing, peakNow: false }).peak, "green");
+	// The holiday-aware "do peak windows apply today" flag follows the same table.
+	assert.equal(renderUsage(state.days, Date.now(), { pricing }).peakDay, null, "no day verdict unless asked");
+	assert.equal(renderUsage(state.days, Date.now(), { pricing, peakDayNow: true }).peakDay, true);
+	assert.equal(renderUsage(state.days, Date.now(), { pricing, peakDayNow: false }).peakDay, false);
 });
 
 await test("unpriced models never produce a partial spend number", () => {

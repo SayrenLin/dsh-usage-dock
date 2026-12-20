@@ -255,6 +255,33 @@ await test("providers: lists official route and pi-ai profiles only", async () =
 	assert.equal(ark.scheme, null);
 });
 
+await test("providers: adding a credential clears a cached not-configured verdict", async () => {
+	const keys = {};
+	const creds = { resolve: async (ref) => ({ value: keys[ref] ?? "" }) };
+	const record = {};
+	const transport = fakeTransport(() => ({
+		statusCode: 200,
+		body: JSON.stringify({ is_available: true, balance_infos: [{ currency: "CNY", total_balance: "7.00" }] })
+	}), record);
+	const { routes } = await boot({ credentials: creds, deps: { lookup: publicLookup, transport } });
+	const providers = handlerOf(routes, PROVIDERS_PATH);
+	const before = parsed(await call(providers)).providers.find((p) => p.id === "deepseek-official");
+	assert.equal(before.configured, false, "no key yet");
+	// Prime the balance cache with the not-configured verdict.
+	const missing = parsed(await call(handlerOf(routes, BALANCE_PATH), { url: "/api/usage/balance?provider=deepseek-official" }));
+	assert.equal(missing.account.status, "not-configured");
+	// The user configures the key; listing providers must notice without waiting
+	// for the cache to age out, and must drop the stale entry.
+	keys.DEEPSEEK_API_KEY = "sk-late";
+	const after = parsed(await call(providers)).providers.find((p) => p.id === "deepseek-official");
+	assert.equal(after.configured, true, "the late credential is picked up");
+	assert.equal(after.status, "pending", "the stale not-configured result was invalidated");
+	const recovered = parsed(await call(handlerOf(routes, BALANCE_PATH), { url: "/api/usage/balance?provider=deepseek-official" }));
+	assert.equal(recovered.account.status, "ok", "the next balance read succeeds");
+	assert.equal(recovered.account.balance.total, "7.00");
+	assert.equal(record.calls, 1, "the stale cache did not short-circuit the upstream query");
+});
+
 //#endregion
 
 //#region usage endpoint

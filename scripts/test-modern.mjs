@@ -23,7 +23,9 @@ async function test(label, fn) {
 	console.log(`ok ${label}`);
 	passed += 1;
 }
-const time = new Date(2026, 9, 1, 12).getTime();
+// Keep the synthetic events inside the live 63-day wire window regardless of
+// the date the suite runs on; a fixed calendar day eventually falls out of it.
+const time = Date.now();
 const header = { seq: 0, time, type: "request/header", data: { header: { config: { provider: "deepseek-official", model: "fixture-model" } }, reason: "initial" } };
 function settlement(seq, tokens, { type = "assistant/message", turn = 1, step = 1, direct = true } = {}) {
 	const usage = { inputTokens: tokens, outputTokens: 5, cacheReadTokens: 2 };

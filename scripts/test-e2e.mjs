@@ -103,6 +103,7 @@ const USAGE = {
 	}],
 	total: { inputTokens: 100, outputTokens: 50, cacheReadTokens: 1000, cacheWriteTokens: 0, tokens: 1150, cacheHitRate: 87, cost: { total: 3, peak: 2, offPeak: 1 } },
 	costMeta: { currency: "CNY", source: "official", offPeakMultiplier: 0.5, unpriced: [] },
+	peakDay: true,
 	updatedAt: Date.now()
 };
 
@@ -111,6 +112,8 @@ const okResponse = (data) => ({ ok: true, status: 200, json: async () => data })
 let usageResponse = () => okResponse(USAGE);
 /** Overrides the /api/usage/balance account for one test (null = healthy fixture). */
 let balanceAccount = null;
+/** Overrides the balance HTTP response (null = healthy fixture); a thrown fetch path. */
+let balanceFailure = null;
 dom.window.fetch = async (input) => {
 	const url = String(input);
 	fetchCalls.push(url);
@@ -118,6 +121,7 @@ dom.window.fetch = async (input) => {
 	// React bail out of the re-render on reference identity alone.
 	if (url.includes("/api/usage/providers")) return okResponse({ ok: true, providers: PROVIDERS.map((provider) => ({ ...provider })) });
 	if (url.includes("/api/usage/balance")) {
+		if (balanceFailure !== null) return balanceFailure;
 		const account = balanceAccount ?? (url.includes("openrouter") ? OPENROUTER_ACCOUNT : ACCOUNT);
 		return okResponse({ ok: true, account });
 	}
@@ -329,8 +333,11 @@ await test("heatmap renders 8 weeks × 7 weekdays with a 少→多 legend", asyn
 	// Today's cell exists and is marked.
 	const todayCell = q(`${card} .u_heatCell.u_heatToday`);
 	assert.ok(todayCell !== null, "today cell present");
-	// Future cells stay blank inside the current week.
-	assert.ok(qa(`${card} .u_heatFuture`).length >= 1, "future days are not painted");
+	// Future cells stay blank inside the current week. On Sunday there are none,
+	// so the expectation is derived from the weekday rather than hard-coded.
+	const weekdayIndex = (new Date().getDay() + 6) % 7;
+	const expectedFuture = 6 - weekdayIndex;
+	assert.equal(qa(`${card} .u_heatFuture`).length, expectedFuture, "future days are not painted");
 	// Legend: 少 → 5 swatches → 多.
 	const legend = q(`${card} .u_heatLegend`);
 	assert.ok(legend !== null, "legend rendered");
@@ -534,6 +541,44 @@ await test("a failed balance query names the real reason instead of a generic er
 	assert.ok(text.includes(t("balance.hintUnauthorized")), "actionable hint shown");
 	assert.ok(text.includes("HTTP 401"), "raw upstream error shown");
 	balanceAccount = null;
+});
+
+await test("a failed balance request ends in an error with retry instead of a stuck loader", async () => {
+	balanceFailure = { ok: false, status: 500 };
+	await freshMount();
+	await openPanel();
+	await sleep(100);
+	const panel = q("[data-dsh-usage-panel]");
+	assert.ok(panel.querySelector(".u_balanceError") !== null, "error block rendered");
+	assert.ok(panel.textContent.includes(t("balance.fetchFailed")), "failure status labelled");
+	assert.ok(panel.textContent.includes("HTTP 500"), "the real failure reason is shown");
+	assert.ok(panel.textContent.includes(t("action.retry")), "retry button offered");
+	assert.equal(panel.textContent.includes(t("balance.loading")), false, "loader does not stick");
+	balanceFailure = null;
+	panel.querySelector(".u_balanceError .u_retry").dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+	await sleep(160);
+	assert.ok(q("[data-dsh-usage-panel]").textContent.includes("¥128.00"), "retry recovers the balance");
+});
+
+await test("the empty provider state offers a refresh that picks up a new credential", async () => {
+	const original = PROVIDERS.splice(0, PROVIDERS.length);
+	try {
+		await freshMount();
+		await openPanel();
+		await sleep(80);
+		assert.ok(q("[data-dsh-usage-panel]").textContent.includes(t("balance.noProvider")), "empty state explains itself");
+		const refresh = q("[data-dsh-usage-panel] .u_balanceEmpty .u_retry");
+		assert.ok(refresh !== null, "refresh button offered");
+		PROVIDERS.push(...original);
+		refresh.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+		await sleep(200);
+		const panel = q("[data-dsh-usage-panel]");
+		assert.ok(panel.querySelector(".u_providerSelect, .u_providerName") !== null, "a provider is selectable again");
+		assert.ok(panel.textContent.includes("DeepSeek"), "the newly configured provider appears");
+		assert.ok(!panel.textContent.includes(t("balance.noProvider")), "the empty-state copy is gone");
+	} finally {
+		PROVIDERS.splice(0, PROVIDERS.length, ...original);
+	}
 });
 
 await test("switching provider shows its not-configured state", async () => {
@@ -825,9 +870,12 @@ await test("arrow keys move one cell in the direction the grid is drawn", async 
 	assert.equal(qa(".u_heatCell[tabindex='0']").length, 1, "roving tab stop: exactly one cell");
 	const keyOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 	// Three weeks back lands in the middle of the window and is never future.
+	// On a Sunday that date is the last weekday row, so step back to Saturday:
+	// the test needs a row below the starting cell for ArrowDown.
 	const base = new Date();
 	base.setHours(12, 0, 0, 0);
 	base.setDate(base.getDate() - 21);
+	if (base.getDay() === 0) base.setDate(base.getDate() - 1);
 	const start = keyOf(base);
 	const cell = q(`.u_heatCell[data-heat-date="${start}"]`);
 	assert.ok(cell !== null, "the base cell is inside the eight-week window");
@@ -849,6 +897,104 @@ await test("arrow keys move one cell in the direction the grid is drawn", async 
 	await sleep(60);
 	assert.equal(q(".u_heatCell[data-selected]").getAttribute("data-heat-date"), keyOf(nextWeek), "ArrowUp comes back");
 	assert.equal(qa(".u_heatCell[tabindex='0']").length, 1, "still a single tab stop");
+});
+
+await test("the billing band dims on a holiday even outside the clock's peak windows", async () => {
+	usageResponse = () => okResponse({ ...USAGE, peak: "green", peakDay: false });
+	await freshMount();
+	const holidayPeaks = qa(".u_bandZone[data-kind=peak]");
+	assert.equal(holidayPeaks.length, 2);
+	assert.ok(holidayPeaks.every((zone) => zone.hasAttribute("data-dim")), "holiday peak windows dim");
+	assert.equal(q(".u_bandNow").getAttribute("data-peak"), "green", "marker agrees with the dimmed band");
+	usageResponse = () => okResponse({ ...USAGE, peak: "yellow", peakDay: true });
+	await freshMount();
+	const activePeaks = qa(".u_bandZone[data-kind=peak]");
+	assert.ok(activePeaks.every((zone) => !zone.hasAttribute("data-dim")), "a normal peak day keeps its amber blocks");
+	usageResponse = () => okResponse(USAGE);
+});
+
+await test("an unpriced model names itself wherever the spend is a dash", async () => {
+	usageResponse = () => okResponse({
+		...USAGE,
+		costMeta: { ...USAGE.costMeta, unpriced: ["custom-provider/mystery-model"] },
+		days: USAGE.days.map((day) => ({ ...day, cost: null, sessions: day.sessions.map((session) => ({ ...session, cost: null })) })),
+		total: { ...USAGE.total, cost: null }
+	});
+	await freshMount();
+	assert.equal(q(".u_costValue").textContent, "—", "unpriced spend stays a dash");
+	const hint = q(".u_costValue").getAttribute("title") ?? "";
+	assert.ok(hint.includes("custom-provider/mystery-model"), "the unpriced model is named in the tooltip");
+	await openPanel();
+	await sleep(100);
+	assert.ok(q("[data-dsh-usage-panel] .u_footerNote").textContent.includes("custom-provider/mystery-model"), "and in the panel footer");
+	usageResponse = () => okResponse(USAGE);
+});
+
+await test("title tooltips inside the portaled panel open the instant hover card", async () => {
+	usageResponse = () => okResponse({ ...USAGE, coverage: { status: "partial", totalSessions: 3, countedSessions: 2, skippedSessions: [{ sessionId: "broken", reason: "read-failed" }] } });
+	await freshMount();
+	await openPanel();
+	await sleep(100);
+	const target = q("[data-dsh-usage-panel] .u_coverageLabel");
+	assert.ok(target !== null, "a titled element exists inside the panel");
+	const expected = target.getAttribute("title");
+	assert.ok(typeof expected === "string" && expected.length > 0, "native title present before hover");
+	target.dispatchEvent(new dom.window.MouseEvent("pointerover", { bubbles: true }));
+	await sleep(30);
+	const tip = q("[data-dsh-usage-overlay] .u_hoverTip");
+	assert.ok(tip !== null, "the instant hover card appears for a portaled element");
+	assert.equal(tip.textContent, expected, "it shows the title text");
+	target.dispatchEvent(new dom.window.MouseEvent("pointerout", { bubbles: true, relatedTarget: document.body }));
+	await sleep(30);
+	assert.equal(q("[data-dsh-usage-overlay] .u_hoverTip"), null, "the card hides on leave");
+	assert.equal(target.getAttribute("title"), expected, "the native title is restored");
+	usageResponse = () => okResponse(USAGE);
+});
+
+await test("crossing midnight updates today and the selection even on a 304", async () => {
+	await freshMount();
+	await openPanel();
+	await sleep(100);
+	assert.equal(q("[data-dsh-usage-panel] .u_heatCell[data-selected]").getAttribute("data-heat-date"), todayKey, "today starts selected");
+	usageResponse = () => ({ ok: true, status: 304, json: async () => ({}) });
+	const RealDate = dom.window.Date;
+	const tomorrowMs = new RealDate(Date.now() + 24 * 60 * 60 * 1000).getTime();
+	const tomorrow = new RealDate(tomorrowMs);
+	const keyOf = (date) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+	class FakeDate extends RealDate {
+		constructor(...args) {
+			if (args.length === 0) super(tomorrowMs);
+			else super(...args);
+		}
+		static now() { return tomorrowMs; }
+	}
+	dom.window.Date = FakeDate;
+	try {
+		dom.window.dispatchEvent(new dom.window.Event("focus"));
+		await sleep(160);
+		assert.equal(qa(".u_metricValue")[0].textContent, "0", "the new day has no tokens yet");
+		assert.equal(q("[data-dsh-usage-panel] .u_heatCell[data-selected]").getAttribute("data-heat-date"), keyOf(tomorrow), "selection follows the new today");
+		assert.equal(q("[data-dsh-usage-panel] .u_heatCell.u_heatToday").getAttribute("data-heat-date"), keyOf(tomorrow), "the today marker moved");
+	} finally {
+		dom.window.Date = RealDate;
+		usageResponse = () => okResponse(USAGE);
+	}
+});
+
+await test("plugin surfaces use the raised layer token, not the wallpaper-transparent page base", async () => {
+	await freshMount();
+	const sheet = document.head.textContent;
+	assert.ok(/\.u_panel\{[^}]*background:var\(--dsw-alias-bg-layer-1, var\(--dsw-alias-bg-base\)\)/.test(sheet), "panel uses the raised surface token with a base fallback");
+	assert.ok(/\.u_dockFrame\{[^}]*background:var\(--dsw-alias-bg-layer-1, var\(--dsw-alias-bg-base\)\)/.test(sheet), "dock frame uses the raised surface token");
+	assert.ok(/\.u_heatTip\{[^}]*background:var\(--dsw-alias-bg-layer-1, var\(--dsw-alias-bg-base\)\)/.test(sheet), "hover cards use the raised surface token");
+});
+
+await test("usage overlays sit below the host's own official layers", async () => {
+	await freshMount();
+	const host = q("[data-dsh-usage-overlay]");
+	assert.ok(host !== null, "body-level overlay host exists");
+	assert.equal(getComputedStyle(host).zIndex, "90", "host tooltips/menus (100), modals and toasts stay above");
+	assert.equal(getComputedStyle(q(".u_dock")).zIndex, "0", "persistent dock stays below the account notification (z-index 1)");
 });
 
 await test("the spend figure wears a peak/off-peak badge", async () => {

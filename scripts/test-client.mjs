@@ -73,9 +73,9 @@ await import("../lib/client.js");
 assert.ok(capturedDeclaration !== null, "declaration captured at import time");
 const clientExports = capturedDeclaration.factory(mockRequire);
 const {
-	UsagePanel, fmtTokens, fmtCompact, fmtCurrency, fmtHit, heatLevel,
+	UsagePanel, BalanceDetail, fmtTokens, fmtCompact, fmtCurrency, fmtHit, heatLevel,
 	heatColor, fmtMoney, fmtMoneyExact, fmtShare, splitCompact, defaultSettings, normalizeSettings, createLoader,
-	peakState, balanceHint, statusTextOf
+	peakState, balanceHint, statusTextOf, rollSelectedDate
 } = clientExports;
 
 // Dictionaries are captured from the plugin body so tests never drift.
@@ -171,6 +171,35 @@ await test("balance failures are explained instead of lumped into one label", as
 	assert.equal(statusTextOf({ status: "unsupported", error: "balance hostname resolves to a private network" }, t), t("balance.blocked"));
 	assert.equal(statusTextOf({ status: "unsupported" }, t), t("balance.unsupported"));
 	assert.equal(balanceHint("unavailable", "", t), "", "no text means no invented hint");
+});
+
+await test("midnight moves the selection only when it was still on the old today", async () => {
+	assert.equal(rollSelectedDate("2026-12-20", "2026-12-21", "2026-12-20"), "2026-12-21", "old today follows the new day");
+	assert.equal(rollSelectedDate("2026-12-20", "2026-12-21", "2026-12-18"), "2026-12-18", "a deliberately chosen earlier day stays");
+	assert.equal(rollSelectedDate("2026-12-20", "2026-12-21", "2026-12-21"), "2026-12-21", "an already-new selection is untouched");
+});
+
+await test("a finished balance failure renders an error with retry, not a stuck loader", async () => {
+	const errorHtml = renderToString(react.createElement(BalanceDetail, {
+		account: null,
+		accountLoading: false,
+		accountError: "HTTP 500",
+		translate: t,
+		onRetry: () => {}
+	}));
+	assert.ok(errorHtml.includes("u_balanceError"), "error block rendered");
+	assert.ok(errorHtml.includes(t("balance.fetchFailed")), "failure status labelled");
+	assert.ok(errorHtml.includes("HTTP 500"), "raw request failure kept");
+	assert.ok(errorHtml.includes(t("action.retry")), "retry button offered");
+	assert.equal(errorHtml.includes(t("balance.loading")), false, "the loader does not stick after failure");
+	const loadingHtml = renderToString(react.createElement(BalanceDetail, {
+		account: null,
+		accountLoading: true,
+		accountError: null,
+		translate: t,
+		onRetry: () => {}
+	}));
+	assert.ok(loadingHtml.includes(t("balance.loading")), "an in-flight request still reads as loading");
 });
 
 await test("SSR: the dock renders the spend card, not clickable rows", async () => {
