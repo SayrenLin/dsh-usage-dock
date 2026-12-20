@@ -1,7 +1,7 @@
 {
   "name": "dsh-usage-dock",
   "description": "Local-only usage and balance dock for DeepSeek Harness: today spend, peak/off-peak pricing band, activity heatmap and per-session detail",
-  "version": "1.4.3",
+  "version": "1.5.0",
   "private": true,
   "keywords": [
     "deepseek",
@@ -23,6 +23,7 @@
     "lib/",
     "cordis.patch.yml",
     "README.md",
+    "CHANGELOG.md",
     "LICENSE"
   ],
   "dsh": {
@@ -58,9 +59,9 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/SayrenLin/dsh-usage.git"
+    "url": "git+https://github.com/SayrenLin/dsh-usage-dock.git"
   },
-  "homepage": "https://github.com/SayrenLin/dsh-usage#readme",
+  "homepage": "https://github.com/SayrenLin/dsh-usage-dock#readme",
   "engines": {
     "dsh": ">=0.2.1-rc.2"
   },

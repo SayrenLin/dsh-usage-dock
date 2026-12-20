@@ -76,6 +76,10 @@ DeepSeek Harness（`dsh web` / Windows 桌面版）的用量与余额悬浮卡�
 - 峰谷计价改为 DeepSeek 官方人民币价目（峰时价，空闲 ×0.5）
 - 面板与悬浮卡全部重做，跟随 DSH 主题 token
 
+## 更新日志
+
+见 [CHANGELOG.md](CHANGELOG.md)；历史版本见 [GitHub Releases](https://github.com/SayrenLin/dsh-usage-dock/releases)。
+
 ## 许可
 
 MIT，见 `LICENSE`。上游版权声明保留在 `lib/balance.js`、`lib/safe-fetch.js` 的文件头注释中。
