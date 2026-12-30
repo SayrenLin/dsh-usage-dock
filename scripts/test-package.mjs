@@ -58,6 +58,11 @@ assert.ok(
 		assert.equal(typeof pkg.peerDependencies?.[peer], "string", `${peer} must be declared as a host peer`);
 	}
 	assert.equal(typeof pkg.engines?.dsh, "string", "engines.dsh stays the support floor");
+	assert.equal(pkg.engines.dsh, ">=0.2.1-rc.2 <0.5.0-0", "engines.dsh covers the 0.4 line and stops before 0.5 prereleases");
+	for (const peer of hostPeers.filter((name) => name.startsWith("@deepseek-ai/dsh-"))) {
+		const expected = peer === runtimePackage ? ">=0.2.0-rc.2 <0.5.0-0" : ">=0.2.1-rc.2 <0.5.0-0";
+		assert.equal(pkg.peerDependencies[peer], expected, `${peer} stays aligned with the supported host window`);
+	}
 }
 assert.ok(!pkg.dsh.client.inject.includes("@deepseek-ai/dsh-client-runtime"), "retired runtime must not be loaded");
 {

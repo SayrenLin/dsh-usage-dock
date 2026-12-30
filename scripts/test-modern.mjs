@@ -305,6 +305,32 @@ try {
 		// bundle resolves exact export names and never writes back into the host module.
 		assert.deepEqual(Object.keys(primitives).sort(), ["IconChevronLeftOutlineRegular", "IconCloseOutlineRegular", "IconDataOutlineRegular", "IconRefreshOutlineRegular", "IconSettingsOutlineRegular", "Tooltip"], "shared module was not mutated");
 	});
+	await test("0.4 snapshots without eventCount still fold appends from a verified tail probe", async () => {
+		process.env.DSH_HOME = join(home, "no-count-root");
+		const base = store([["nc", [header, settlement(1, 100)]]]);
+		const local = { ...base, list: async () => (await base.list()).map(({ eventCount: _dropped, ...snapshot }) => snapshot) };
+		const ctx2 = context(local);
+		assert.equal((await collectUsage(ctx2)).total.tokens, 107, "first fold reads the whole log");
+		assert.deepEqual(base.stats.reads, [0]);
+		assert.equal((await collectUsage(ctx2)).total.tokens, 107);
+		assert.deepEqual(base.stats.reads, [0], "an unchanged revision skips the probe entirely");
+		base.stats.reads.length = 0;
+		mutate(local, "nc", [header, settlement(1, 100), settlement(2, 10, { step: 2 })]);
+		assert.equal((await collectUsage(ctx2)).total.tokens, 124, "an append adds only the new sample");
+		assert.deepEqual(base.stats.reads, [1], "probes the last folded seq and takes the tail in the same read");
+		base.stats.reads.length = 0;
+		mutate(local, "nc", [header, settlement(1, 60)]);
+		assert.equal((await collectUsage(ctx2)).total.tokens, 67, "a shorter log falls back to a full refold");
+		assert.deepEqual(base.stats.reads, [2, 0], "an empty probe is followed by a from-zero read");
+		base.stats.reads.length = 0;
+		mutate(local, "nc", [header, settlement(1, 30)]);
+		assert.equal((await collectUsage(ctx2)).total.tokens, 37, "a same-length rewrite is not mistaken for an append");
+		assert.deepEqual(base.stats.reads, [1, 0], "a mismatching tail fingerprint forces the full refold");
+		const raw = JSON.parse(await readFile(join(home, "no-count-root", "storages", "usage-cache.json"), "utf8"));
+		assert.equal(typeof raw.sessions.nc.tailHash, "string", "the tail fingerprint persists with the cache");
+		assert.ok(!raw.sessions.nc.tailHash.includes("SYNTHETIC"), "only the fingerprint, never the event text");
+		process.env.DSH_HOME = home;
+	});
 	if (process.argv[3]) {
 		await test("same fixture totals match the actual 0.2 token-meter fold", async () => {
 			const sdk = resolve(process.argv[3]);
@@ -312,6 +338,31 @@ try {
 			let state = definition.init();
 			for (const event of v2Events) state = definition.apply(state, event);
 			assert.equal(state.totals.uncachedInputTokens + state.totals.outputTokens + state.totals.cacheReadTokens + state.totals.cacheWriteTokens, 144);
+		});
+		await test("finished-attempt semantics match the actual token-meter fold", async () => {
+			const sdk = resolve(process.argv[3]);
+			const { tokenUsageProjectionDefinition: definition } = await import(pathToFileURL(join(sdk, "@deepseek-ai", "dsh-token-meter", "lib", "types", "usage-projection.js")).href);
+			const attempt = (seq, input, finished) => ({
+				seq,
+				time,
+				type: "assistant/attempt",
+				data: {
+					turn: 1,
+					step: 1,
+					stream: [
+						{ type: "chunk", time, chunk: { type: "usage", usage: { inputTokens: input, outputTokens: 5 } } },
+						...(finished ? [{ type: "chunk", time, chunk: { type: "finish", reason: "error" } }] : [])
+					]
+				}
+			});
+			const events = [attempt(0, 10, true), attempt(1, 20, false), attempt(2, 30, true), attempt(3, 40, false)];
+			let projected = definition.init();
+			for (const event of events) projected = definition.apply(projected, event);
+			const ours = createUsageState();
+			applyUsageDelta(ours, events);
+			const hostTotal = projected.totals.uncachedInputTokens + projected.totals.outputTokens + projected.totals.cacheReadTokens + projected.totals.cacheWriteTokens;
+			const ourTotal = totalTokens([...ours.days.values()][0].totals);
+			assert.equal(ourTotal, hostTotal, "a finished attempt closes the slot exactly as the host does");
 		});
 	}
 	console.log(`${passed} modern tests passed`);

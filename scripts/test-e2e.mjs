@@ -15,7 +15,6 @@ import react from "react";
 import * as jsxRuntime from "react/jsx-runtime";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { Simulate, act } from "react-dom/test-utils";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // A final-package check can point this UI test at the installed bundle.

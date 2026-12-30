@@ -351,4 +351,29 @@ await test("a flat catalog price keeps its full rate off-peak", () => {
 	assert.deepEqual(out.days[0].cost, { total: 4, peak: 2, offPeak: 2 }, "a flat rate is not discounted at night");
 });
 
+await test("a finished failed attempt closes the replacement slot for the next attempt", () => {
+	const attempt = (seq, input, finished) => ({
+		seq,
+		time: DAY1,
+		type: "assistant/attempt",
+		data: {
+			turn: 1,
+			step: 1,
+			stream: [
+				{ type: "chunk", time: DAY1, chunk: { type: "usage", usage: { inputTokens: input, outputTokens: 0 } } },
+				...(finished ? [{ type: "chunk", time: DAY1, chunk: { type: "finish", reason: "aborted" } }] : [])
+			]
+		}
+	});
+	const finished = createUsageState();
+	applyUsageDelta(finished, [attempt(1, 10, true), attempt(2, 20, false)]);
+	assert.equal(totalTokens([...finished.days.values()][0].totals), 30, "finish closes the slot, so the next attempt adds");
+	const unfinished = createUsageState();
+	applyUsageDelta(unfinished, [attempt(1, 10, false), attempt(2, 20, false)]);
+	assert.equal(totalTokens([...unfinished.days.values()][0].totals), 20, "an unfinished attempt is still replaced by the same step's next sample");
+	const finishedLast = createUsageState();
+	applyUsageDelta(finishedLast, [attempt(1, 10, false), attempt(2, 20, true), attempt(3, 30, false)]);
+	assert.equal(totalTokens([...finishedLast.days.values()][0].totals), 50, "a finish after a replacement closes the slot for the following attempt");
+});
+
 console.log(`\n${passed} usage tests passed`);

@@ -27,7 +27,7 @@
 npm run check        # 全量语法检查
 npm test             # 全部离线测试，全绿才可提交
 npm run test:package # 发布依赖与 client inject 契约
-npm run test:modern  # 25 项 0.2 契约回归；参数可指定安装目录和固定 SDK 的 node_modules
+npm run test:modern  # 26 项 0.2/0.4 契约回归；参数可指定安装目录和固定 SDK 的 node_modules
 node deploy.mjs --check-only              # 安装副本是否落后于仓库（去掉参数才写盘）
 npm run test:compat  # 5 项宿主兼容契约：events / snapshotEvents / ownEvents / 无 reader
 node scripts/proxy-fetch.mjs <url>        # 沙箱内经 127.0.0.1:7890 代理拉取 https
@@ -36,12 +36,13 @@ node scripts/github-research.mjs          # GitHub 星数调研（走代理，�
 
 ## 关键约定
 
-- Desktop 宿主实测为 0.2.2-rc.5（0.2.1 线仍在支持范围内）；开发候选保留 client.platform=web。桌面包管理只能用桌面自带 CLI 与 desktop profile。升级提示按 dsh-app: 区分环境，不把网页端的更新与重启指令给桌面用户；离线通过不等于真实桌面验收。
+- Desktop 宿主实测为 0.4.0-rc.2（0.2.1 线仍在支持范围内）；engines.dsh 与 DSH peers 的范围是 `>=0.2.1-rc.2 <0.5.0-0`（`-0` 用来在 includePrerelease 语义下也挡住 0.5 的预发布版）。开发候选保留 client.platform=web。桌面包管理只能用桌面自带 CLI 与 desktop profile。升级提示按 dsh-app: 区分环境，不把网页端的更新与重启指令给桌面用户；离线通过不等于真实桌面验收。
 - 客户端设置持久化于 localStorage `dsh-usage:settings:v1`；`defaultSettings()` 即产品预设，改动需同步 e2e 断言。
 - 服务端缓存版本变更必须同步升 `CACHE_VERSION`（usage-cache.json 当前 v6），旧缓存自动失效重算。
 - 单条会话读取/关闭失败不得拖垮其他用量；失败记录清除旧折叠缓存且下次重试，API 必须返回 coverage（宿主列出的 totalSessions/countedSessions/skippedSessions，附 per-session reason）。partial 显示精确的可读小计 + 可展开告警，数值不加「≥」前缀；全部为 `unsupported-format`（旧格式遗留）时告警降级为静默样式，其他原因才显示警示点；unavailable 的 total=null、界面为「—」，不可当成零或宣称完整统计；会话列表整体失败仍为错误。只经官方 read handle，不降级解压/改写真实历史日志。
 - 宿主兼容：实时会话按 events / snapshotEvents / ownEvents 顺序探测，认不出则该会话计入 skipped（reason unsupported-session-api），绝不让整条端点 500；持久化日志按 open(0.2) / readFrom(0.1.x) 探测，都没有时 skipped（reason unsupported-host）。新增宿主形状必须补 test-compat 用例。
-- 0.2 会话经 persistence.list/open('read')/read(from)/finally close：同一进程内、日志只增长（eventCount 变大）且 fork 继承前缀不变时只读增量并折叠到缓存；冷启动、revision 未记录、长度不变或变短（重写/截断）一律全量重算。fork 继承前缀不重复计费，opaque revision 只留内存且按 service identity 隔离。旧 events/readFrom 分支保留，但候选包的整套旧宿主 GUI 尚未复验。
+- 0.2/0.4 会话经 persistence.list/open('read')/read(from)/finally close：同一进程内、日志只增长且 fork 继承前缀不变时只读增量并折叠到缓存。0.4 的 JSONL 快照不再带 eventCount（只有 revision/sizeBytes），此时以缓存里最后事件的 `tailHash` 为锚，从 `consumed - 1` 读起，校验该事件指纹一致且返回序列连续后才折叠尾部；探针为空或不匹配（重写/截断/冷启动、revision 未记录）一律全量重算。fork 继承前缀不重复计费，opaque revision 只留内存且按 service identity 隔离。旧 events/readFrom 分支保留，但候选包的整套旧宿主 GUI 尚未复验。
+- 用量折叠对齐 0.4 token-meter：`assistant/attempt` 的 `data.stream` 含 `finish` chunk 时关闭 turn/step 替换槽，下一个同 (turn, step) 的 attempt 另加；`llm/retry-started` 仍然会关闭替换槽。`assistant/chunk` 在 0.4 已不再写入日志，只作为 0.2 旧日志的兼容分支保留；测试夹具应与真实 `@deepseek-ai/dsh-token-meter` 投影对比（`test-modern.mjs` 第 3 个参数）。
 - 隔离验收必须设 config.balanceEnabled=false（禁止解析凭据与上游请求）；不能把离线桩测试写成真实账号验收。
 - 测试字典从插件 `apply()` 捕获，禁止在测试里维护字典副本。
 - 悬浮窗仅余额用主题色；其余信息用中性色阶。
