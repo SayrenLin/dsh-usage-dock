@@ -2,6 +2,20 @@
 
 本文件记录 dsh-usage-dock 的正式版本。更早版本见 [GitHub Releases](https://github.com/SayrenLin/dsh-usage-dock/releases)。
 
+## 1.6.0 — 2026-12-30
+
+### 适配
+
+- **DSH 0.4（实测 0.4.0-rc.2）**：宿主升级到 0.4 后，插件可直接加载，用量与余额显示正常；本轮补上两处行为变化。
+- **会话快照不再带 `eventCount`**：0.4 的 JSONL `SessionPersistence.list()` 只返回 `revision`、`sizeBytes` 等字段。增量统计改以缓存里最后一个已折叠事件的指纹（`tailHash`）为锚，从 `consumed - 1` 读起校验前缀后再折叠尾部；探针为空或不匹配（截断、重写、冷启动）仍回退全量重读，避免长会话每次轮询都重读整段日志。
+- **失败 attempt 的计数口径对齐 0.4 `dsh-token-meter`**：`assistant/attempt` 的 `stream` 含 `finish` chunk 时关闭 turn/step 的替换槽，下一次同一 turn/step 的尝试另加；`llm/retry-started` 行为不变。`assistant/chunk` 只保留为 0.2 旧日志兼容分支。
+- 兼容声明窗口更新为 `>=0.2.1-rc.2 <0.5.0-0`（`engines.dsh` 与各 DSH peer）；测试环境升级到 React 19.3.1，与 0.4 客户端运行时一致。
+
+### 说明
+
+- 服务端改动（`index.js`、`usage.js`）需要重启 DSH 才生效。
+- 离线测试全绿：15 balance / 22 usage / 28 server / 14 client / 44 e2e / 26 modern / 5 compat；另外用已安装的 0.4 `dsh-token-meter` 投影校验了普通结算与含 `finish` 的 attempt 折叠结果一致。
+
 ## 1.5.0 — 2026-12-20
 
 ### 新增

@@ -1,7 +1,7 @@
 {
   "name": "dsh-usage-dock",
   "description": "Local-only usage and balance dock for DeepSeek Harness: today spend, peak/off-peak pricing band, activity heatmap and per-session detail",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "private": true,
   "keywords": [
     "deepseek",
@@ -53,8 +53,8 @@
   "dependencies": {},
   "devDependencies": {
     "jsdom": "^30.0.1",
-    "react": "^18.2.0",
-    "react-dom": "^18.2.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "license": "MIT",
   "repository": {
@@ -63,17 +63,17 @@
   },
   "homepage": "https://github.com/SayrenLin/dsh-usage-dock#readme",
   "engines": {
-    "dsh": ">=0.2.1-rc.2"
+    "dsh": ">=0.2.1-rc.2 <0.5.0-0"
   },
   "peerDependencies": {
     "@deepseek-ai/cordis": "^4.0.0",
-    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-credentials": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-session": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-session-persistence": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-settings": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-host-webserver": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-client-locale": ">=0.2.1-rc.2 <0.3.0",
-    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.0-rc.2 <0.3.0"
+    "@deepseek-ai/dsh-llm": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-credentials": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-session": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-session-persistence": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-settings": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-host-webserver": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-client-locale": ">=0.2.1-rc.2 <0.5.0-0",
+    "@deepseek-ai/dsh-client-ui-primitives": ">=0.2.0-rc.2 <0.5.0-0"
   }
 }
